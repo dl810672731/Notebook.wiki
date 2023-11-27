@@ -53,6 +53,79 @@ END IF;
 
 请注意，以上示例中的<some condition>需要根据你的实际需求进行替换。
 
+
+## 案例：
+### NESTED
+对于NESTED传播行为，方法B可以自行决定是否提交或回滚事务。在方法B中，可以通过捕获异常并调用`TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`方法来将事务标记为回滚状态。
+
+以下是对示例代码的补充描述：
+
+```java
+@Transactional
+public class TransactionalService {
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    public void methodA() {
+        DefaultTransactionDefinition transactionDefinition = new DefaultTransactionDefinition();
+        transactionDefinition.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        TransactionStatus transactionStatus = transactionManager.getTransaction(transactionDefinition);
+        
+        try {
+            // 执行一些操作
+            methodB();
+            // 执行一些操作
+
+            if (!transactionStatus.isRollbackOnly()) {
+                transactionManager.commit(transactionStatus);
+            } else {
+                transactionManager.rollback(transactionStatus);
+            }
+        } catch (Exception ex) {
+            transactionManager.rollback(transactionStatus);
+            throw ex;
+        }
+    }
+
+    @Transactional(propagation = Propagation.NESTED)
+    public void methodB() {
+        try {
+            // 执行一些操作
+
+            // 决定是否提交事务
+            if (shouldCommit()) {
+                transactionManager.commit(TransactionAspectSupport.currentTransactionStatus());
+            } else {
+                transactionManager.rollback(TransactionAspectSupport.currentTransactionStatus());
+            }
+        } catch (Exception ex) {
+            // 标记当前事务为回滚状态
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            throw ex;
+        }
+    }
+
+    private boolean shouldCommit() {
+        // 根据业务逻辑判断是否提交事务
+        // 返回true表示提交事务，返回false表示回滚事务
+    }
+}
+```
+
+在这个示例中，方法B使用`@Transactional(propagation = Propagation.NESTED)`注解，表示在一个嵌套事务中执行。
+
+在方法A中，我们通过`TransactionStatus.isRollbackOnly()`方法来判断事务是否已经被标记为回滚状态。如果没有被标记为回滚状态，则调用`transactionManager.commit()`方法提交事务；否则，调用`transactionManager.rollback()`方法回滚事务。
+
+在方法B中，我们使用`TransactionAspectSupport.currentTransactionStatus()`来获取当前方法所在的事务状态。通过调用`shouldCommit()`方法，可以根据业务逻辑来决定是否提交事务。如果`shouldCommit()`方法返回true，则调用`transactionManager.commit()`方法提交事务；如果返回false，则调用`transactionManager.rollback()`方法回滚事务。
+
+通过这种方式，方法B可以自行决定是否提交或回滚事务，并且方法A也可以根据事务状态来决定是否提交或回滚整个外部事务。
+
+希望这个补充描述能够帮助你理解方法B如何自行决定提交或回滚事务，以及方法A如何根据事务状态决定提交或回滚整个外部事务。如果还有其他问题，请随时提问。
+
+
+
+
 ## `PROPAGATION_REQUIRES_NEW`和`PROPAGATION_NESTED` 的区别
 `PROPAGATION_REQUIRES_NEW`和`PROPAGATION_NESTED`都是Spring事务传播行为的选项，但它们之间存在一些区别。
 
